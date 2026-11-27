@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Schitul – copertă 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playwrite+RO&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: liniștit, de atelier — cartea e singurul lucru de privit
+   IDEA: masa de probă a legătorului, cu un exemplar pus în lumină
+   PICTURE: modelul 3D al cărții cartonate, rotibil, cu umbră pe masă
+   COLOUR and TYPE: alb cald de studio, cerneală albastru-noapte, auriul stelei din copertă; titlu în Playwrite RO (fontul copertei), text în Source Sans 3
+   LAYOUT: titlu modest sus, scena pe toată lățimea, butoanele de vedere sub ea, fișa tehnică într-un rând */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f0,#121722);--ink:light-dark(#1d2433,#ece8e1);--mute:light-dark(#5d6575,#a9b0bd);--line:light-dark(#dcd7ce,#2a3243);--gold:#c8913a;--btn:light-dark(#ffffff,#1b2232)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+header{padding:clamp(20px,3vw,36px) max(5vw,16px) 0;max-width:1240px;margin:0 auto}
+h1{font:400 clamp(26px,3.4vw,40px)/1.45 "Playwrite RO",cursive;margin:0 0 10px;text-wrap:balance}
+.sub{margin:0;color:var(--mute)}
+.stage{position:relative;height:min(72vh,760px);min-height:380px;max-width:1240px;margin:8px auto 0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none}
+.hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;color:var(--mute);pointer-events:none;white-space:nowrap}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:4px max(5vw,16px) 0}
+.bar button{min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:22px;background:var(--btn);color:var(--ink);font:600 15px "Source Sans 3",system-ui,sans-serif;cursor:pointer}
+.bar button[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.bar button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.spec{max-width:1240px;margin:0 auto;padding:18px max(5vw,16px) 32px;display:flex;flex-wrap:wrap;gap:6px 28px;justify-content:center;color:var(--mute);font-size:15px}
+.spec b{color:var(--ink);font-weight:600}
+.note{text-align:center;color:var(--mute);font-size:13px;margin:0 0 28px;padding:0 16px}
+@media(max-width:600px){.stage{height:62vh}.bar button{padding:0 14px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Schitul – În Ajun de Crăciun</h1>
+  <p class="sub">Copertă cartonată, previzualizare 3D. Ține apăsat și trage, cu mouse-ul sau cu degetul, ca să întorci cartea. O apropii cu rotița mouse-ului sau, pe telefon, depărtând două degete pe ecran.</p>
+</header>
+<div class="stage" id="stage"><div class="msg" id="msg">Se încarcă modelul…</div><div class="hint" id="hint">ține apăsat și trage ca să întorci cartea</div></div>
+<div class="bar" role="group" aria-label="Vederi">
+  <button id="v-34" aria-pressed="true">3/4 față</button>
+  <button id="v-fata" aria-pressed="false">Față</button>
+  <button id="v-cotor" aria-pressed="false">Cotor</button>
+  <button id="v-spate" aria-pressed="false">Spate</button>
+  <button id="v-sus" aria-pressed="false">Muchia de sus</button>
+  <button id="v-rot" aria-pressed="false">Rotire</button>
+</div>
+<div class="spec">
+  <span>Scoarțe <b>175 × 246 mm</b></span><span>Cotor <b>5 mm</b>, fără text</span><span>Șanț <b>7 mm</b></span><span>Interior <b>170 × 240 mm</b>, 26 pag.</span><span>Laminare <b>mată</b></span>
+</div>
+<p class="note">Previzualizare orientativă, din fișierul de tipar al copertei. Culorile reale le dă proba pe hârtie.</p>
+<script type="module">
+{
+const MODEL = 'https://cdn.jsdelivr.net/gh/santinelst-boop/schitul-3d@4ee331aae25babab6b960be0fd0ac0621c30fd34/carte.glb';
+const stage = document.getElementById('stage'), msg = document.getElementById('msg'), hint = document.getElementById('hint');
+try {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.75;
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
+  const key = new THREE.DirectionalLight(0xfff3e6, 2.2); key.position.set(-0.45, 1.5, 0.65); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -0.35, right: 0.35, top: 0.35, bottom: -0.35, near: 0.1, far: 3 }); key.shadow.bias = -0.0004; key.shadow.radius = 4;
+  scene.add(key, new THREE.HemisphereLight(0xffffff, 0xd9d2c6, 0.35));
+  const FLOOR = -0.123;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({ opacity: 0.12 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = FLOOR - 0.0002; ground.receiveShadow = true; scene.add(ground);
+  const controls = new OrbitControls(cam, renderer.domElement);
+  controls.enableDamping = true; controls.target.set(0, 0, 0); controls.minDistance = 0.09; controls.maxDistance = 1.4;
+  controls.maxPolarAngle = Math.PI * 0.53; controls.autoRotateSpeed = 1.2;
+  const VIEWS = { '34': [-0.27, 0.07, 0.50], fata: [0, 0.02, 0.60], cotor: [-0.60, 0.03, 0.0], spate: [0.27, 0.07, -0.50], sus: [-0.09, 0.33, 0.13] };
+  const TGT = { sus: [-0.03, 0.118, 0] };
+  cam.position.set(...VIEWS['34']);
+  const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let anim = null;
+  const btns = [...document.querySelectorAll('.bar button')];
+  const press = id => btns.forEach(b => b.setAttribute('aria-pressed', String(b.id === id || (b.id === 'v-rot' && controls.autoRotate))));
+  function go(name) {
+    controls.autoRotate = false;
+    const to = new THREE.Vector3(...VIEWS[name]), from = cam.position.clone(), t0 = performance.now(), dur = reduce ? 1 : 750;
+    const tf = controls.target.clone();
+    anim = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      cam.position.lerpVectors(from, to, e); controls.target.lerpVectors(tf, new THREE.Vector3(...(TGT[name] || [0, 0, 0])), e); if (k >= 1) anim = null; };
+    press('v-' + name);
+  }
+  for (const n of Object.keys(VIEWS)) document.getElementById('v-' + n).addEventListener('click', () => go(n));
+  document.getElementById('v-rot').addEventListener('click', () => { anim = null; controls.autoRotate = !controls.autoRotate; press(controls.autoRotate ? 'v-rot' : ''); });
+  controls.addEventListener('start', () => { anim = null; hint.style.display = 'none'; });
+  const buf = await (await fetch(MODEL)).arrayBuffer();
+  new GLTFLoader().parse(buf, '', g => {
+    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.side = THREE.DoubleSide;
+      if (o.material.map) { o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy(); } } });
+    scene.add(g.scene); msg.remove();
+  }, e => { msg.textContent = 'Modelul nu s-a putut încărca.'; });
+  renderer.setAnimationLoop(now => { if (anim) anim(now); controls.update(); renderer.render(scene, cam); });
+} catch (e) { msg.textContent = 'Previzualizarea 3D nu pornește în acest browser (WebGL indisponibil).'; }
+}
+</script>
+</body>
+</html>
