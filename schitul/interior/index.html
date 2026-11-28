@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Schitul – interiorul, răsfoit în 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playwrite+RO&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: liniștit, de atelier — cartea deschisă e singurul lucru de privit
+   IDEA: exemplarul de probă pus pe masă, răsfoit filă cu filă
+   PICTURE: cartea cartonată în 3D, cu filele care se întorc din colț
+   COLOUR and TYPE: alb cald de studio, cerneală albastru-noapte, auriul stelei; titlu în Playwrite RO, text în Source Sans 3
+   LAYOUT: titlu modest sus, scena pe toată lățimea, comenzile de răsfoit sub ea */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f0,#121722);--ink:light-dark(#1d2433,#ece8e1);--mute:light-dark(#5d6575,#a9b0bd);--line:light-dark(#dcd7ce,#2a3243);--gold:#c8913a;--btn:light-dark(#ffffff,#1b2232)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+header{padding:clamp(20px,3vw,36px) max(5vw,16px) 0;max-width:1240px;margin:0 auto}
+h1{font:400 clamp(26px,3.4vw,40px)/1.45 "Playwrite RO",cursive;margin:0 0 10px;text-wrap:balance}
+.sub{margin:0;color:var(--mute);max-width:70ch}
+.stage{position:relative;height:min(74vh,780px);min-height:380px;max-width:1240px;margin:8px auto 0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none;text-align:center;padding:0 16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;padding:6px max(5vw,16px) 0}
+.bar button{min-height:44px;min-width:44px;padding:0 18px;border:1px solid var(--line);border-radius:22px;background:var(--btn);color:var(--ink);font:600 15px "Source Sans 3",system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.bar button:disabled{opacity:.4;cursor:default}
+.bar button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.where{min-width:13ch;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.spec{max-width:1240px;margin:0 auto;padding:16px max(5vw,16px) 30px;display:flex;flex-wrap:wrap;gap:6px 28px;justify-content:center;color:var(--mute);font-size:15px}
+.spec b{color:var(--ink);font-weight:600}
+.note{text-align:center;color:var(--mute);font-size:13px;margin:0 0 28px;padding:0 16px}
+.note a{color:inherit}
+@media(max-width:600px){.stage{height:60vh}.bar button{padding:0 14px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Schitul – În Ajun de Crăciun</h1>
+  <p class="sub">Interiorul cărții, răsfoit în 3D. Apasă pe pagina din dreapta ca să întorci fila, pe cea din stânga ca să te întorci. Merg și săgețile de pe tastatură. Tragi cu mouse-ul sau cu degetul ca să privești cartea din altă parte.</p>
+</header>
+<div class="stage" id="stage"><div class="msg" id="msg" role="status" aria-live="polite">Se încarcă paginile…</div></div>
+<div class="bar" role="group" aria-label="Răsfoire">
+  <button id="b-start" aria-label="La copertă">«</button>
+  <button id="b-prev" aria-label="Fila anterioară">‹ Înapoi</button>
+  <span class="where" id="where" aria-live="polite">Coperta</span>
+  <button id="b-next" aria-label="Fila următoare">Înainte ›</button>
+  <button id="b-end" aria-label="La ultima pagină">»</button>
+</div>
+<div class="spec">
+  <span>Interior <b>170 × 240 mm</b></span><span><b>26</b> de pagini</span><span>Hârtie <b>cretată mată 150 g</b></span><span>Bloc <b>lipit</b></span><span>Scoarțe <b>175 × 246 mm</b></span>
+</div>
+<p class="note">Previzualizare orientativă, din fișierul de tipar. Culorile reale le dă proba pe hârtie. <a href="../">Coperta în 3D</a></p>
+<script type="module">
+{
+const stage = document.getElementById('stage'), msg = document.getElementById('msg'), where = document.getElementById('where');
+const B = { start: document.getElementById('b-start'), prev: document.getElementById('b-prev'), next: document.getElementById('b-next'), end: document.getElementById('b-end') };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+try {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+
+  // ---------- dimensiuni (metri)
+  const PW = 0.170, PH = 0.240;                 // pagina
+  const BW = 0.175, BH = 0.246, BT = 0.0028;    // scoarța
+  const LT = 0.00016;                           // grosimea unei file (150 g)
+  const NL = 13;                                // file: p1/p2 … p25/p26
+  const SEG = 28;                               // segmente pe lățimea filei
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute('aria-label', 'Cartea în 3D');
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.7;
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
+  const key = new THREE.DirectionalLight(0xfff3e6, 2.0); key.position.set(-0.35, 1.2, 0.55); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 0.1, far: 3 }); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.0015; key.shadow.radius = 5;
+  scene.add(key, new THREE.HemisphereLight(0xffffff, 0xd9d2c6, 0.45));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({ opacity: 0.16 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.0002; floor.receiveShadow = true; scene.add(floor);
+
+  // ---------- texturi
+  const BASE = './tex/';
+  const names = ['coperta1', 'coperta4', 'cotor'];
+  for (let i = 1; i <= 26; i++) names.push('p' + String(i).padStart(2, '0'));
+  const loader = new THREE.TextureLoader(); const tex = {}; let done = 0;
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  await Promise.all(names.map(n => new Promise((res, rej) => loader.load(BASE + n + '.jpg', t => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; done++;
+    msg.textContent = `Se încarcă paginile… ${done} din ${names.length}`; res();
+  }, undefined, () => rej(new Error('nu s-a putut încărca ' + n))))));
+
+  const paperMat = map => new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0 });
+  const endpaper = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.9 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xf1ede5, roughness: 0.95 });
+
+  // ---------- o filă: geometrie comună, față + verso (UV oglindit pe verso)
+  function leafGeo(w, h) {
+    const pos = new Float32Array((SEG + 1) * 2 * 3), uvF = new Float32Array((SEG + 1) * 2 * 2), uvB = new Float32Array((SEG + 1) * 2 * 2), idx = [];
+    for (let i = 0; i <= SEG; i++) for (let j = 0; j < 2; j++) {
+      const k = i * 2 + j; const u = i / SEG, v = j;
+      uvF[k * 2] = u; uvF[k * 2 + 1] = v; uvB[k * 2] = 1 - u; uvB[k * 2 + 1] = v;
+    }
+    for (let i = 0; i < SEG; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, c, b, b, c, d); }
+    const P = new THREE.BufferAttribute(pos, 3); P.setUsage(THREE.DynamicDrawUsage);
+    const gF = new THREE.BufferGeometry(); gF.setAttribute('position', P); gF.setAttribute('uv', new THREE.BufferAttribute(uvF, 2)); gF.setIndex(idx);
+    const gB = new THREE.BufferGeometry(); gB.setAttribute('position', P); gB.setAttribute('uv', new THREE.BufferAttribute(uvB, 2)); gB.setIndex(idx);
+    gF.computeVertexNormals(); gB.setAttribute('normal', gF.getAttribute('normal'));
+    return { P, gF, gB, w, h };
+  }
+  // poziția filei: unghi θ la cotor (0 = culcată în dreapta, π = culcată în stânga), curbură β, înălțime y0
+  function shape(L, theta, beta, y0) {
+    const a = L.P.array, ds = L.w / SEG; let x = 0, y = y0;
+    for (let i = 0; i <= SEG; i++) {
+      const s = i / SEG, ang = theta + beta * Math.pow(s, 1.6);
+      if (i > 0) { const sp = (i - 0.5) / SEG, am = theta + beta * Math.pow(sp, 1.6); x += Math.cos(am) * ds; y += Math.sin(am) * ds; }
+      for (let j = 0; j < 2; j++) { const k = (i * 2 + j) * 3; a[k] = x; a[k + 1] = y; a[k + 2] = (j - 0.5) * L.h * -1; }
+    }
+    L.P.needsUpdate = true; L.gF.computeVertexNormals(); L.gF.computeBoundingSphere(); L.gB.computeBoundingSphere();
+  }
+
+  const book = new THREE.Group(); scene.add(book);
+  // scoarța din spate: fixă, culcată în dreapta
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(BW, BT, BH), [edge, edge, endpaper, new THREE.MeshStandardMaterial({ map: tex.coperta4, roughness: 0.6 }), edge, edge]);
+  // pe BoxGeometry fața +y e materialul 2 (forzațul, în sus), −y e 3 (coperta 4, spre masă); coperta 4 se vede doar întorcând cartea
+  backBoard.position.set(BW / 2, BT / 2, 0); backBoard.castShadow = backBoard.receiveShadow = true; book.add(backBoard);
+
+  // scoarța din față: rigidă, se rotește în jurul cotorului
+  const fbPivot = new THREE.Group(); book.add(fbPivot);
+  const c1 = tex.coperta1;
+  const frontBoard = new THREE.Mesh(new THREE.BoxGeometry(BW, BT, BH), [edge, edge, new THREE.MeshStandardMaterial({ map: c1, roughness: 0.6 }), endpaper, edge, edge]);
+  frontBoard.position.set(BW / 2, BT / 2, 0); frontBoard.castShadow = frontBoard.receiveShadow = true; fbPivot.add(frontBoard);
+  // cotorul
+  const spine = new THREE.Mesh(new THREE.PlaneGeometry(0.005 + 2 * BT, BH), new THREE.MeshStandardMaterial({ map: tex.cotor, roughness: 0.6 }));
+  spine.visible = false; book.add(spine);
+
+  // filele
+  const leaves = [];
+  for (let i = 0; i < NL; i++) {
+    const L = leafGeo(PW, PH);
+    const f = new THREE.Mesh(L.gF, paperMat(tex['p' + String(2 * i + 1).padStart(2, '0')])); f.material.side = THREE.FrontSide;
+    const b = new THREE.Mesh(L.gB, paperMat(tex['p' + String(2 * i + 2).padStart(2, '0')])); b.material.side = THREE.BackSide;
+    f.castShadow = b.castShadow = true; f.receiveShadow = b.receiveShadow = true;
+    book.add(f, b); leaves.push({ L, f, b, t: 0 });
+  }
+  // grosimea blocurilor (muchiile filelor), stânga și dreapta
+  const blockR = new THREE.Mesh(new THREE.BoxGeometry(PW, 1, PH), edge), blockL = new THREE.Mesh(new THREE.BoxGeometry(PW, 1, PH), edge);
+  blockR.receiveShadow = blockL.receiveShadow = true; book.add(blockR, blockL);
+
+  // ---------- starea: s = 0 copertă închisă; 1 = deschisă (forzaț | p1); 1+k = după k file întoarse; 14 = p26 | forzaț
+  const MAXS = NL + 1; let s = 0, shown = 0;              // shown = poziția animată (fracționară)
+  const label = st => st === 0 ? 'Coperta' : st === 1 ? 'Pagina 1' : st === MAXS ? 'Pagina 26' : `Paginile ${2 * (st - 1)}–${2 * (st - 1) + 1}`;
+  const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  function layout(pos) {
+    // pos ∈ [0, MAXS]: 0..1 = coperta; k..k+1 = fila k−1
+    const cp = THREE.MathUtils.clamp(pos, 0, 1), cpe = ease(cp);
+    const yTopRight = BT + NL * LT;
+    // scoarța din față: închisă stă peste blocul din dreapta, deschisă stă pe masă în stânga
+    fbPivot.rotation.z = cpe * Math.PI;
+    fbPivot.position.y = THREE.MathUtils.lerp(yTopRight + 0.0003, 0, cpe);
+    let nLeft = 0, nMove = 0;
+    for (let i = 0; i < NL; i++) {
+      const t = THREE.MathUtils.clamp(pos - 1 - i, 0, 1), te = reduce ? Math.round(t) : ease(t);
+      const yR = BT + (NL - 1 - i) * LT + LT, yL = BT + i * LT + LT;
+      const theta = te * Math.PI, beta = -1.1 * Math.sin(te * Math.PI);
+      shape(leaves[i].L, theta, beta, THREE.MathUtils.lerp(yR, yL, te) + Math.sin(te * Math.PI) * 0.002);
+      if (t >= 1) nLeft++; else if (t > 0) nMove++;
+    }
+    const nRight = NL - nLeft - nMove;
+    // blocurile stau cu o jumătate de filă sub fila de deasupra, ca să nu se suprapună cu ea
+    const hR = Math.max(nRight * LT - LT / 2, 0.00001), hL = Math.max(nLeft * LT - LT / 2, 0.00001);
+    blockR.scale.y = hR; blockR.position.set(PW / 2, BT + hR / 2, 0); blockR.visible = nRight > 0;
+    blockL.scale.y = hL; blockL.position.set(-PW / 2, BT + hL / 2, 0); blockL.visible = nLeft > 0;
+  }
+
+  // ---------- cameră și control
+  const ctl = new OrbitControls(cam, renderer.domElement);
+  ctl.enableDamping = true; ctl.enablePan = false; ctl.minDistance = 0.28; ctl.maxDistance = 1.2;
+  ctl.minPolarAngle = 0.05; ctl.maxPolarAngle = 1.35;
+  ctl.target.set(PW / 2, 0, 0.01);
+  const tgt = new THREE.Vector3(PW / 2, 0, 0.01);
+
+  // încadrare: cartea deschisă (≈ 0,36 × 0,25 m) umple scena, indiferent de formatul ecranului
+  const VIEW = new THREE.Vector3(0.06, 0.80, 0.60).normalize(); let touched = false;
+  ctl.addEventListener('start', () => { touched = true; });
+  function fit() {
+    const vf = THREE.MathUtils.degToRad(cam.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * cam.aspect);
+    const d = Math.max(0.195 / Math.tan(hf / 2), 0.15 / Math.tan(vf / 2)) * 1.06;
+    cam.position.copy(ctl.target).addScaledVector(VIEW, d);
+  }
+  function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (!touched) fit(); }
+  addEventListener('resize', resize); resize();
+
+  function go(to) {
+    s = THREE.MathUtils.clamp(to, 0, MAXS);
+    where.textContent = label(s);
+    B.start.disabled = B.prev.disabled = s === 0; B.end.disabled = B.next.disabled = s === MAXS;
+  }
+  B.next.onclick = () => go(s + 1); B.prev.onclick = () => go(s - 1);
+  B.start.onclick = () => go(0); B.end.onclick = () => go(MAXS);
+  addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(s + 1); if (e.key === 'ArrowLeft') go(s - 1); });
+  // clic (fără tragere) pe jumătatea dreaptă / stângă a cărții
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }
+    down = null; const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, cam);
+    if (ray.ray.intersectPlane(plane, hit)) go(s + (hit.x >= 0 ? 1 : -1));
+  });
+
+  go(0); layout(0);
+  msg.textContent = '';
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05), speed = reduce ? 50 : 1.25;   // file pe secundă
+    if (shown !== s) { const d = s - shown, step = Math.sign(d) * Math.min(Math.abs(d), speed * dt * Math.max(1, Math.abs(d) / 3)); shown += step; layout(shown); }
+    // ținta camerei: cartea închisă stă în dreapta, deschisă e centrată pe cotor
+    const open = THREE.MathUtils.clamp(shown, 0, 1);
+    tgt.set(THREE.MathUtils.lerp(PW / 2, 0, open), 0, 0.01);
+    const before = ctl.target.clone(); ctl.target.lerp(tgt, 0.08); cam.position.add(ctl.target.clone().sub(before));
+    ctl.update(); renderer.render(scene, cam);
+  });
+} catch (err) {
+  msg.textContent = 'Previzualizarea 3D nu a putut porni în acest browser. (' + err.message + ')';
+}
+}
+</script>
+</body>
+</html>
